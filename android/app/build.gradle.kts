@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "com.iapro.app"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.iapro.app"
