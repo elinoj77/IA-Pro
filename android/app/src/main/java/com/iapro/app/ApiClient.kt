@@ -23,7 +23,7 @@ data class ChatApiResult(
 // 🚀 Client réseau IA Pro
 object ApiClient {
 
-    private const val BASE_URL = "http://127.0.0.1:8000"
+    private const val BASE_URL = "https://ia-pro-backend.onrender.com"
 
     // 🔍 Vérifier l'état du backend FastAPI
     suspend fun checkHealth(): ApiResult = withContext(Dispatchers.IO) {
