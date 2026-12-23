@@ -62,6 +62,20 @@ private fun ChatScreen() {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
+    // 🌐 État réel de connexion au backend
+    var backendStatus by remember { mutableStateOf("⏳ Vérification...") }
+    var backendConnected by remember { mutableStateOf<Boolean?>(null) }
+
+    LaunchedEffect(Unit) {
+        val result = ApiClient.checkHealth()
+        backendConnected = result.success
+        backendStatus = if (result.success) {
+            "🟢 Backend connecté"
+        } else {
+            "🔴 Backend déconnecté"
+        }
+    }
+
     fun sendMessage() {
         val message = input.trim()
         if (message.isBlank()) return
@@ -118,6 +132,16 @@ private fun ChatScreen() {
                     "Your Professional AI Developer",
                     fontSize = 10.sp,
                     color = Muted
+                )
+
+                Text(
+                    backendStatus,
+                    fontSize = 10.sp,
+                    color = when (backendConnected) {
+                        true -> Color(0xFF22C55E)
+                        false -> Color(0xFFEF4444)
+                        null -> Muted
+                    }
                 )
             }
 
