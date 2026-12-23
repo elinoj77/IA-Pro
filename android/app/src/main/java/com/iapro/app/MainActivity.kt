@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ChatScreen() {
     var input by remember { mutableStateOf("") }
+    var isSending by remember { mutableStateOf(false) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -78,50 +79,51 @@ private fun ChatScreen() {
 
     fun sendMessage() {
         val message = input.trim()
-        if (message.isBlank()) return
+
+        if (message.isBlank() || isSending) return
 
         messages.add(ChatMessage(message, true))
         input = ""
-
-        messages.add(
-            ChatMessage(
-                "Le moteur IA n'est pas encore connecté. " +
-                "Cette interface est prête pour l'intégration du backend.",
-                false
-            )
-        )
+        isSending = true
 
         scope.launch {
-            listState.animateScrollToItem(messages.lastIndex)
+            try {
+                listState.animateScrollToItem(messages.lastIndex)
+
+                val result = ApiClient.sendMessage(message)
+
+                if (result.success) {
+                    messages.add(
+                        ChatMessage(result.reply, false)
+                    )
+                } else {
+                    messages.add(
+                        ChatMessage(
+                            result.errorMessage
+                                ?: "Erreur lors de la communication avec le backend.",
+                            false
+                        )
+                    )
+                }
+
+            } catch (e: Exception) {
+                messages.add(
+                    ChatMessage(
+                        "Erreur : ${e.message ?: "communication impossible"}",
+                        false
+                    )
+                )
+            } finally {
+                isSending = false
+
+                if (messages.isNotEmpty()) {
+                    listState.animateScrollToItem(messages.lastIndex)
+                }
+            }
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Background)
-    ) {
-
-        // En-tête
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Panel)
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .background(Blue, RoundedCornerShape(13.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("✦", color = Color.White, fontSize = 25.sp)
-            }
-
-            Spacer(Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f)) {
                 Text(
                     "IA Pro",
                     fontSize = 21.sp,
