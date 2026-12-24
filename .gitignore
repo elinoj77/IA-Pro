@@ -11,3 +11,8 @@ local.properties
 *.jks
 *.keystore
 secrets/
+
+# Données locales et images de test
+backend/data/
+backend/.pytest_cache/
+.pytest_cache/
