@@ -158,3 +158,46 @@ def test_vision_image_too_large(valid_payload):
     )
 
     assert response.status_code == 422
+
+
+def test_vision_rate_limit_returns_429(valid_payload, monkeypatch):
+    from app.main import supabase
+
+    monkeypatch.setattr(
+        supabase,
+        "call_rpc",
+        AsyncMock(return_value={
+            "allowed": False,
+            "retry_after_seconds": 25,
+        }),
+    )
+
+    with patch(
+        "app.main.engine_manager.analyze_image",
+        new_callable=AsyncMock,
+    ) as mock_analyze:
+        response = client.post("/vision", json=valid_payload)
+
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == "25"
+    mock_analyze.assert_not_awaited()
+
+
+def test_vision_rate_limit_unavailable_returns_503(valid_payload, monkeypatch):
+    from app.main import supabase
+    from app.core.supabase import SupabaseError
+
+    monkeypatch.setattr(
+        supabase,
+        "call_rpc",
+        AsyncMock(side_effect=SupabaseError("Supabase indisponible.")),
+    )
+
+    with patch(
+        "app.main.engine_manager.analyze_image",
+        new_callable=AsyncMock,
+    ) as mock_analyze:
+        response = client.post("/vision", json=valid_payload)
+
+    assert response.status_code == 503
+    mock_analyze.assert_not_awaited()

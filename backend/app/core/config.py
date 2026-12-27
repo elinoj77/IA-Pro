@@ -15,6 +15,13 @@ class Settings:
     APP_ENV = os.getenv("APP_ENV", "development")
     APP_VERSION = os.getenv("APP_VERSION", "1.0.26")
 
+    # Configuration Supabase Auth.
+    SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    SUPABASE_PUBLISHABLE_KEY = os.getenv(
+        "SUPABASE_PUBLISHABLE_KEY",
+        "",
+    ).strip()
+
     # Configuration Groq : conversation et vision.
     GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
 

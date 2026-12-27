@@ -61,10 +61,10 @@ class EngineManager:
 
         return self.image_engines[name]
 
-    async def generate(self, message: str) -> str:
-        """Génère une réponse conversationnelle."""
+    async def generate(self, message: str, history=None) -> str:
+        """Génère une réponse en tenant compte de l'historique fourni."""
         engine = self.get_engine("conversation")
-        return await engine.generate(message)
+        return await engine.generate(message, history=history)
 
     async def analyze_image(
         self,

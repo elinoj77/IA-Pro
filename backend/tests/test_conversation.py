@@ -149,3 +149,79 @@ async def test_groq_network_error():
 
         with pytest.raises(RuntimeError, match="Impossible de joindre"):
             await engine.generate("Bonjour")
+
+
+@pytest.mark.anyio
+async def test_groq_history_is_sent_in_order():
+    response = SimpleNamespace(
+        raise_for_status=lambda: None,
+        json=lambda: {
+            "choices": [{"message": {"content": "Réponse avec contexte"}}]
+        },
+    )
+    fake_client = FakeAsyncClient(response=response)
+
+    with patch.object(settings, "GROQ_API_KEY", "test-key"), \
+         patch(
+             "app.engines.conversation.httpx.AsyncClient",
+             return_value=fake_client,
+         ):
+        engine = GroqConversationEngine()
+        history = [
+            {"role": "user", "content": "Bonjour"},
+            {"role": "assistant", "content": "Bonjour !"},
+        ]
+        result = await engine.generate("Comment vas-tu ?", history=history)
+
+    assert result == "Réponse avec contexte"
+    messages = fake_client.post.call_args.kwargs["json"]["messages"]
+    assert messages[1:] == history + [
+        {"role": "user", "content": "Comment vas-tu ?"}
+    ]
+
+
+@pytest.mark.anyio
+async def test_groq_history_rejects_invalid_role():
+    engine = GroqConversationEngine()
+
+    with pytest.raises(ValueError):
+        await engine.generate(
+            "Bonjour",
+            history=[{"role": "system", "content": "Instruction interdite"}],
+        )
+
+
+@pytest.mark.anyio
+async def test_groq_history_rejects_invalid_message():
+    engine = GroqConversationEngine()
+
+    with pytest.raises(ValueError):
+        await engine.generate(
+            "Bonjour",
+            history=[{"role": "user", "content": "   "}],
+        )
+
+
+@pytest.mark.anyio
+async def test_groq_history_rejects_too_many_messages():
+    engine = GroqConversationEngine()
+
+    history = [
+        {"role": "user", "content": f"Message {index}"}
+        for index in range(21)
+    ]
+
+    with pytest.raises(ValueError):
+        await engine.generate("Bonjour", history=history)
+
+
+@pytest.mark.anyio
+async def test_groq_history_rejects_oversized_context():
+    engine = GroqConversationEngine()
+
+    history = [
+        {"role": "user", "content": "A" * 10001}
+    ]
+
+    with pytest.raises(ValueError):
+        await engine.generate("Bonjour", history=history)

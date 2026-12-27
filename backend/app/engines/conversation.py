@@ -120,25 +120,76 @@ Une réponse chaleureuse mais fausse n'est jamais une bonne réponse.
 """
 
 
-    async def generate(self, message: str) -> str:
-        api_key = settings.GROQ_API_KEY
+    MAX_HISTORY_MESSAGES = 20
+    MAX_MESSAGE_LENGTH = 10000
+    MAX_CONTEXT_LENGTH = 30000
 
+    @classmethod
+    def validate_history(cls, history):
+        if history is None:
+            return []
+
+        if not isinstance(history, list):
+            raise ValueError("L'historique doit être une liste.")
+
+        if len(history) > cls.MAX_HISTORY_MESSAGES:
+            raise ValueError("L'historique dépasse la limite de 20 messages.")
+
+        validated = []
+        total_length = 0
+
+        for item in history:
+            if not isinstance(item, dict):
+                raise ValueError("Message d'historique invalide.")
+
+            role = item.get("role")
+            content = item.get("content")
+
+            if role not in {"user", "assistant"}:
+                raise ValueError("Rôle de message non autorisé.")
+
+            if not isinstance(content, str) or not content.strip():
+                raise ValueError("Le contenu d'un message est invalide.")
+
+            content = content.strip()
+
+            if len(content) > cls.MAX_MESSAGE_LENGTH:
+                raise ValueError("Un message de l'historique est trop long.")
+
+            total_length += len(content)
+            validated.append({"role": role, "content": content})
+
+        if total_length > cls.MAX_CONTEXT_LENGTH:
+            raise ValueError("L'historique dépasse la limite de contexte.")
+
+        return validated
+
+    async def generate(self, message: str, history=None) -> str:
+        api_key = settings.GROQ_API_KEY
         if not api_key:
             raise RuntimeError(
                 "La clé API Groq n'est pas configurée sur le serveur."
             )
 
+        if not isinstance(message, str) or not message.strip():
+            raise ValueError("Le message ne peut pas être vide.")
+
+        message = message.strip()
+
+        if len(message) > self.MAX_MESSAGE_LENGTH:
+            raise ValueError("Le message dépasse la limite autorisée.")
+
+        validated_history = self.validate_history(history)
+
+        if sum(len(item["content"]) for item in validated_history) + len(message) > self.MAX_CONTEXT_LENGTH:
+            raise ValueError("La conversation dépasse la limite de contexte.")
+
         payload = {
             "model": settings.GROQ_CHAT_MODEL,
             "messages": [
-                {
-                    "role": "system",
-                    "content": self.SYSTEM_PROMPT,
-                },
-                {
-                    "role": "user",
-                    "content": message,
-                },
+                {"role": "system", "content": self.SYSTEM_PROMPT},
+                *validated_history,
+                {"role": "user", "content": message},
             ],
             "temperature": 0.6,
             "max_completion_tokens": 2048,
@@ -163,7 +214,6 @@ Une réponse chaleureuse mais fausse n'est jamais une bonne réponse.
             data = response.json()
 
             reply = data["choices"][0]["message"]["content"]
-
             if not isinstance(reply, str) or not reply.strip():
                 raise RuntimeError(
                     "Le modèle Groq a renvoyé une réponse vide."

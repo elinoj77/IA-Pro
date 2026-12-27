@@ -252,3 +252,52 @@ def test_empty_image_is_rejected():
         raise AssertionError(
             "Une image vide aurait dû être rejetée."
         )
+
+
+def test_image_generation_rate_limit_returns_429(monkeypatch):
+    from app.main import supabase
+
+    monkeypatch.setattr(
+        supabase,
+        "call_rpc",
+        AsyncMock(return_value={
+            "allowed": False,
+            "retry_after_seconds": 25,
+        }),
+    )
+
+    with patch(
+        "app.main.engine_manager.generate_image",
+        new_callable=AsyncMock,
+    ) as mock_generate:
+        response = client.post(
+            "/generate-image",
+            json=valid_payload(),
+        )
+
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == "25"
+    mock_generate.assert_not_awaited()
+
+
+def test_image_generation_rate_limit_unavailable_returns_503(monkeypatch):
+    from app.main import supabase
+    from app.core.supabase import SupabaseError
+
+    monkeypatch.setattr(
+        supabase,
+        "call_rpc",
+        AsyncMock(side_effect=SupabaseError("Supabase indisponible.")),
+    )
+
+    with patch(
+        "app.main.engine_manager.generate_image",
+        new_callable=AsyncMock,
+    ) as mock_generate:
+        response = client.post(
+            "/generate-image",
+            json=valid_payload(),
+        )
+
+    assert response.status_code == 503
+    mock_generate.assert_not_awaited()
